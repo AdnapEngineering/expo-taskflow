@@ -6,6 +6,7 @@
 import '@/global.css';
 
 import { Platform } from 'react-native';
+import type { Edge } from 'react-native-safe-area-context';
 
 export const Colors = {
   light: {
@@ -73,3 +74,11 @@ export const Spacing = {
 
 export const BottomTabInset = Platform.select({ ios: 50, android: 80 }) ?? 0;
 export const MaxContentWidth = 800;
+
+/**
+ * Safe area edges for tab screens. On Android, NativeTabs already insets each
+ * screen's bottom edge. Adding it again can count the keyboard's height twice
+ * and squeeze the screen to a sliver while typing.
+ */
+export const TabScreenEdges: Edge[] =
+  Platform.OS === 'android' ? ['top', 'left', 'right'] : ['top', 'left', 'right', 'bottom'];

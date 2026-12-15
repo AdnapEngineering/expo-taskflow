@@ -6,7 +6,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { TodoItem } from '@/components/todo-item';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -36,7 +36,7 @@ export default function CompletedAndStatsScreen() {
 
   return (
     <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
         <FlatList
           data={completedTodos}
           keyExtractor={(item) => item.id}

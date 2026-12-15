@@ -16,7 +16,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ProgressCelebration } from '@/components/progress-celebration';
 import { TodoItem } from '@/components/todo-item';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, TodoPriority, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -81,7 +81,7 @@ export default function ActiveTasksScreen() {
 
   return (
     <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardContainer}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
