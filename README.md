@@ -32,7 +32,7 @@
 
 ## Tech Stack
 
-- **Framework**: [Expo](https://expo.dev) (~58.0.26) & [React Native](https://reactnative.dev) (0.88.1) with React 19.3
+- **Framework**: [Expo](https://expo.dev) (~58.1.3) & [React Native](https://reactnative.dev) (0.88.2) with React 19.3
 - **Routing**: [Expo Router](https://docs.expo.dev/router/introduction/) (`expo-router`) with typed routes enabled
 - **Storage**: `expo-sqlite` (Native) & `localStorage` (Web)
 - **Animations & Gestures**: `react-native-reanimated`, `react-native-gesture-handler`, `react-native-worklets`
