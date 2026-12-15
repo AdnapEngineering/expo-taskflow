@@ -36,7 +36,7 @@
 - **Routing**: [Expo Router](https://docs.expo.dev/router/introduction/) (`expo-router`) with typed routes enabled
 - **Storage**: `expo-sqlite` (Native) & `localStorage` (Web)
 - **Animations & Gestures**: `react-native-reanimated`, `react-native-gesture-handler`, `react-native-worklets`
-- **UI & Feedback**: `@expo/ui`, `expo-haptics`, `expo-image`, `expo-symbols`, `expo-splash-screen`
+- **UI & Feedback**: `@expo/ui`, `expo-haptics`, `expo-image`, `expo-splash-screen`
 - **Language & Tooling**: TypeScript (~6.0.3), React Compiler enabled, ESLint (`eslint-config-expo`)
 
 ---
@@ -53,10 +53,9 @@ src/
 │   ├── app-tabs.tsx         # Native bottom tab navigation (iOS / Android)
 │   ├── app-tabs.web.tsx     # Web custom top tab bar with live task counts
 │   ├── todo-item.tsx        # Swipeable & animated task card with category/priority pills
-│   ├── animated-icon.tsx    # Animated splash screen overlay and icon component
+│   ├── animated-icon.tsx    # Animated splash screen overlay
 │   ├── themed-text.tsx      # Typography component with theme support
-│   ├── themed-view.tsx      # Container view with theme token support
-│   └── ui/                  # Shared UI primitives (e.g., Collapsible)
+│   └── themed-view.tsx      # Container view with theme token support
 ├── constants/
 │   └── theme.ts             # Light/dark color palette, typography fonts, spacing, and layout constants
 └── hooks/
