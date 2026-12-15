@@ -1,11 +1,25 @@
 import * as Haptics from 'expo-haptics';
 import React, { useRef } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Swipeable, {
   SwipeDirection,
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { FadeInDown, FadeOutRight, LinearTransition } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOutRight,
+  LinearTransition,
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -19,10 +33,40 @@ const PRIORITY_COLORS: Record<TodoPriority, { bg: string; text: string; label: s
   low: { bg: '#E0F2FE', text: '#0284C7', label: 'Low' },
 };
 
+/** Fades in an empty list's message once the last rows have faded out (300ms by default). */
+export const EmptyStateEntering = FadeIn.delay(300).duration(200);
+
 /** Android only: uses the given effect if this version has it, else one every version supports. */
 function performAndroidHaptic(type: Haptics.AndroidHaptics, minApiLevel: number) {
   return Haptics.performAndroidHapticsAsync(
     Number(Platform.Version) >= minApiLevel ? type : Haptics.AndroidHaptics.Context_Click
+  );
+}
+
+interface SwipeActionProps {
+  progress: SharedValue<number>;
+  label: string;
+  onPress: () => void;
+  style: StyleProp<ViewStyle>;
+}
+
+/**
+ * Button revealed behind a swiped row. It stays invisible until the row moves:
+ * Android fades a row's layers separately, so otherwise its color shows through
+ * the card whenever a row animates in or out.
+ *
+ * It duplicates the card's checkbox or delete button, so it's hidden from
+ * screen readers and keyboard focus.
+ */
+function SwipeAction({ progress, label, onPress, style }: SwipeActionProps) {
+  const visibility = useAnimatedStyle(() => ({ opacity: progress.value > 0.001 ? 1 : 0 }));
+
+  return (
+    <Animated.View style={[styles.swipeActionWrapper, visibility]}>
+      <Pressable aria-hidden tabIndex={-1} onPress={onPress} style={[styles.swipeAction, style]}>
+        <ThemedText style={styles.swipeActionText}>{label}</ThemedText>
+      </Pressable>
+    </Animated.View>
   );
 }
 
@@ -88,46 +132,36 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
     action();
   };
 
-  // The swipe actions sit behind the card and duplicate its checkbox and delete
-  // button, so both are hidden from screen readers and keyboard focus.
   const renderLeftActions = (
-    _progress: unknown,
+    progress: SharedValue<number>,
     _translation: unknown,
     swipeableMethods: SwipeableMethods
   ) => (
-    <Pressable
-      aria-hidden
-      tabIndex={-1}
+    <SwipeAction
+      progress={progress}
+      label={todo.completed ? '↩ Undo' : '✓ Done'}
       onPress={() => {
         runSwipeAction(handleToggle);
         swipeableMethods.close();
       }}
-      style={[
-        styles.swipeAction,
-        styles.leftAction,
-        { backgroundColor: todo.completed ? '#F59E0B' : '#10B981' },
-      ]}>
-      <ThemedText style={styles.swipeActionText}>
-        {todo.completed ? '↩ Undo' : '✓ Done'}
-      </ThemedText>
-    </Pressable>
+      style={[styles.leftAction, { backgroundColor: todo.completed ? '#F59E0B' : '#10B981' }]}
+    />
   );
 
   const renderRightActions = (
-    _progress: unknown,
+    progress: SharedValue<number>,
     _translation: unknown,
     swipeableMethods: SwipeableMethods
   ) => (
-    <Pressable
-      aria-hidden
-      tabIndex={-1}
+    <SwipeAction
+      progress={progress}
+      label="✕ Delete"
       onPress={() => {
         swipeableMethods.close();
         runSwipeAction(handleDelete);
       }}
-      style={[styles.swipeAction, styles.rightAction, { backgroundColor: '#EF4444' }]}>
-      <ThemedText style={styles.swipeActionText}>✕ Delete</ThemedText>
-    </Pressable>
+      style={[styles.rightAction, { backgroundColor: '#EF4444' }]}
+    />
   );
 
   const handleSwipeableOpen = (direction: SwipeDirection) => {
@@ -232,6 +266,9 @@ const styles = StyleSheet.create({
   swipeContainer: {
     borderRadius: Spacing.three,
     overflow: 'hidden',
+  },
+  swipeActionWrapper: {
+    flexDirection: 'row',
   },
   swipeAction: {
     justifyContent: 'center',

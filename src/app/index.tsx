@@ -10,13 +10,14 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ProgressCelebration } from '@/components/progress-celebration';
 import { LoadErrorCard, SaveErrorBanner } from '@/components/storage-notices';
-import { TodoItem } from '@/components/todo-item';
+import { EmptyStateEntering, TodoItem } from '@/components/todo-item';
 import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, TodoPriority, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
@@ -369,38 +370,40 @@ export default function ActiveTasksScreen() {
               loadFailed ? (
                 <LoadErrorCard />
               ) : isLoaded ? (
-                <ThemedView
-                  type="backgroundElement"
-                  style={[styles.emptyCard, { borderColor: theme.border }]}>
-                  <View style={[styles.emptyIconBadge, { backgroundColor: theme.accentSoft }]}>
-                    <ThemedText style={[styles.emptyIconText, { color: theme.accent }]}>
-                      {filterStatus === 'Completed' ? '✨' : '✓'}
-                    </ThemedText>
-                  </View>
-                  <ThemedText type="smallBold" style={styles.emptyTitle}>
-                    {emptyTitle}
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
-                    {filterStatus === 'Completed'
-                      ? 'Swipe right or tap a task checkbox to mark it complete.'
-                      : 'Add a task above, then swipe right to complete it or left to delete it.'}
-                  </ThemedText>
-                  {completedTodos.length > 0 && filterStatus !== 'Completed' && (
-                    <Pressable
-                      onPress={() => router.push('/explore')}
-                      accessibilityRole="button"
-                      style={({ pressed }) => [
-                        styles.viewCompletedBtn,
-                        { backgroundColor: theme.accentSoft },
-                        pressed && styles.pressed,
-                      ]}>
-                      <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                        View {completedTodos.length} Completed Task
-                        {completedTodos.length === 1 ? '' : 's'} →
+                <Animated.View entering={EmptyStateEntering}>
+                  <ThemedView
+                    type="backgroundElement"
+                    style={[styles.emptyCard, { borderColor: theme.border }]}>
+                    <View style={[styles.emptyIconBadge, { backgroundColor: theme.accentSoft }]}>
+                      <ThemedText style={[styles.emptyIconText, { color: theme.accent }]}>
+                        {filterStatus === 'Completed' ? '✨' : '✓'}
                       </ThemedText>
-                    </Pressable>
-                  )}
-                </ThemedView>
+                    </View>
+                    <ThemedText type="smallBold" style={styles.emptyTitle}>
+                      {emptyTitle}
+                    </ThemedText>
+                    <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
+                      {filterStatus === 'Completed'
+                        ? 'Swipe right or tap a task checkbox to mark it complete.'
+                        : 'Add a task above, then swipe right to complete it or left to delete it.'}
+                    </ThemedText>
+                    {completedTodos.length > 0 && filterStatus !== 'Completed' && (
+                      <Pressable
+                        onPress={() => router.push('/explore')}
+                        accessibilityRole="button"
+                        style={({ pressed }) => [
+                          styles.viewCompletedBtn,
+                          { backgroundColor: theme.accentSoft },
+                          pressed && styles.pressed,
+                        ]}>
+                        <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                          View {completedTodos.length} Completed Task
+                          {completedTodos.length === 1 ? '' : 's'} →
+                        </ThemedText>
+                      </Pressable>
+                    )}
+                  </ThemedView>
+                </Animated.View>
               ) : undefined
             }
           />
