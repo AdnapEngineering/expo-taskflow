@@ -70,8 +70,29 @@ async function getDatabase(): Promise<SQLite.SQLiteDatabase> {
       `);
       return db;
     })();
+    // Don't cache a failed open, so the next call can retry.
+    dbPromise.catch(() => {
+      dbPromise = null;
+    });
   }
   return dbPromise;
+}
+
+// expo-sqlite runs async calls on a concurrent queue, so overlapping writes can
+// land out of order. Run the initial load and every write one at a time.
+let dbQueue: Promise<unknown> = Promise.resolve();
+
+function enqueueDbTask<T>(task: () => Promise<T>): Promise<T> {
+  const result = dbQueue.then(task);
+  dbQueue = result.catch(() => {});
+  return result;
+}
+
+function persist(action: string, write: (db: SQLite.SQLiteDatabase) => Promise<unknown>) {
+  if (Platform.OS === 'web') return;
+  enqueueDbTask(async () => write(await getDatabase())).catch((err) =>
+    console.warn(`Failed to ${action} in SQLite:`, err)
+  );
 }
 
 function rowToTodo(row: TodoRow): Todo {
@@ -91,7 +112,9 @@ async function initAndLoadTodos(): Promise<Todo[]> {
     try {
       const raw = globalThis.localStorage?.getItem(WEB_STORAGE_KEY);
       if (raw) {
-        return JSON.parse(raw) as Todo[];
+        const stored: unknown = JSON.parse(raw);
+        if (Array.isArray(stored)) return stored as Todo[];
+        console.warn('Ignoring malformed todos in web storage');
       }
       globalThis.localStorage?.setItem(WEB_STORAGE_KEY, JSON.stringify(INITIAL_TODOS));
     } catch (err) {
@@ -176,10 +199,12 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let mounted = true;
-    initAndLoadTodos().then((loaded) => {
+    enqueueDbTask(initAndLoadTodos).then((loaded) => {
       if (!mounted) return;
-      todosRef.current = loaded;
-      setTodos(loaded);
+      // Keep anything added while loading; its insert is queued behind this load.
+      const next = [...todosRef.current, ...loaded];
+      todosRef.current = next;
+      setTodos(next);
       setIsLoaded(true);
     });
     return () => {
@@ -202,23 +227,19 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
 
       updateTodos((current) => [newTodo, ...current]);
 
-      if (Platform.OS !== 'web') {
-        getDatabase()
-          .then((db) =>
-            db.runAsync(
-              `INSERT INTO todos (id, title, completed, priority, category, created_at, completed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              newTodo.id,
-              newTodo.title,
-              0,
-              newTodo.priority,
-              newTodo.category,
-              newTodo.createdAt,
-              null
-            )
-          )
-          .catch((err) => console.warn('Failed to insert todo into SQLite:', err));
-      }
+      persist('insert todo', (db) =>
+        db.runAsync(
+          `INSERT INTO todos (id, title, completed, priority, category, created_at, completed_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`,
+          newTodo.id,
+          newTodo.title,
+          0,
+          newTodo.priority,
+          newTodo.category,
+          newTodo.createdAt,
+          null
+        )
+      );
     },
     [updateTodos]
   );
@@ -239,21 +260,17 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
                 completedAt: completedAt ?? undefined,
               }
             : todo
-          )
-        );
+        )
+      );
 
-      if (Platform.OS !== 'web') {
-        getDatabase()
-          .then((db) =>
-            db.runAsync(
-              'UPDATE todos SET completed = ?, completed_at = ? WHERE id = ?',
-              completed ? 1 : 0,
-              completedAt,
-              id
-            )
-          )
-          .catch((err) => console.warn('Failed to toggle todo in SQLite:', err));
-      }
+      persist('toggle todo', (db) =>
+        db.runAsync(
+          'UPDATE todos SET completed = ?, completed_at = ? WHERE id = ?',
+          completed ? 1 : 0,
+          completedAt,
+          id
+        )
+      );
     },
     [updateTodos]
   );
@@ -262,12 +279,7 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
     (id: string) => {
       if (!todosRef.current.some((todo) => todo.id === id)) return;
       updateTodos((current) => current.filter((todo) => todo.id !== id));
-
-      if (Platform.OS !== 'web') {
-        getDatabase()
-          .then((db) => db.runAsync('DELETE FROM todos WHERE id = ?', id))
-          .catch((err) => console.warn('Failed to delete todo from SQLite:', err));
-      }
+      persist('delete todo', (db) => db.runAsync('DELETE FROM todos WHERE id = ?', id));
     },
     [updateTodos]
   );
@@ -275,12 +287,9 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
   const clearCompleted = useCallback(() => {
     if (!todosRef.current.some((todo) => todo.completed)) return;
     updateTodos((current) => current.filter((todo) => !todo.completed));
-
-    if (Platform.OS !== 'web') {
-      getDatabase()
-        .then((db) => db.runAsync('DELETE FROM todos WHERE completed = 1'))
-        .catch((err) => console.warn('Failed to clear completed todos from SQLite:', err));
-    }
+    persist('clear completed todos', (db) =>
+      db.runAsync('DELETE FROM todos WHERE completed = 1')
+    );
   }, [updateTodos]);
 
   const activeTodos = useMemo(() => todos.filter((todo) => !todo.completed), [todos]);

@@ -1,0 +1,6 @@
+/* A media query rather than useWindowDimensions, so server-rendered HTML is right at any width. */
+@media (max-width: 540px) {
+  .brand {
+    display: none;
+  }
+}

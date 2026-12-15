@@ -16,7 +16,7 @@ import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ProgressCelebration } from '@/components/progress-celebration';
 import { TodoItem } from '@/components/todo-item';
-import { BottomTabInset, MaxContentWidth, Spacing } from '@/constants/theme';
+import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, TodoPriority, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -63,6 +63,16 @@ export default function ActiveTasksScreen() {
   const completionPercent =
     todos.length > 0 ? Math.round((completedTodos.length / todos.length) * 100) : 0;
 
+  const statusLabel = filterStatus === 'All' ? '' : `${filterStatus.toLowerCase()} `;
+  const emptyTitle =
+    filterCategory !== 'All'
+      ? `No ${statusLabel}tasks in ${filterCategory}`
+      : filterStatus === 'Completed'
+        ? 'No completed tasks yet'
+        : todos.length === 0
+          ? 'No tasks yet'
+          : 'All caught up!';
+
   const handleAdd = () => {
     if (!title.trim()) return;
     addTodo(title, selectedPriority, selectedCategory);
@@ -71,7 +81,7 @@ export default function ActiveTasksScreen() {
 
   return (
     <ThemedView style={styles.screen}>
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
         <KeyboardAvoidingView
           style={styles.keyboardContainer}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
@@ -95,15 +105,19 @@ export default function ActiveTasksScreen() {
                         TaskFlow
                       </ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
-                        {activeTodos.length === 0
-                          ? 'All caught up for today!'
-                          : `${activeTodos.length} task${activeTodos.length === 1 ? '' : 's'} remaining`}
+                        {!isLoaded
+                          ? 'Loading tasks…'
+                          : activeTodos.length === 0
+                            ? 'All caught up for today!'
+                            : `${activeTodos.length} task${activeTodos.length === 1 ? '' : 's'} remaining`}
                       </ThemedText>
                     </View>
                   </View>
 
                   <Pressable
                     onPress={() => router.push('/explore')}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${completionPercent}% done, view stats`}
                     style={({ pressed }) => [
                       styles.progressBadge,
                       { backgroundColor: theme.accentSoft, borderColor: theme.accent },
@@ -171,13 +185,18 @@ export default function ActiveTasksScreen() {
                       <ThemedText type="code" themeColor="textSecondary" style={styles.optionLabel}>
                         CATEGORY
                       </ThemedText>
-                      <View style={styles.chipRow}>
+                      <View
+                        accessibilityRole="radiogroup"
+                        accessibilityLabel="Category"
+                        style={styles.chipRow}>
                         {CATEGORIES.map((cat) => {
                           const active = selectedCategory === cat;
                           return (
                             <Pressable
                               key={cat}
                               onPress={() => setSelectedCategory(cat)}
+                              accessibilityRole="radio"
+                              aria-checked={active}
                               style={[
                                 styles.chip,
                                 {
@@ -202,13 +221,18 @@ export default function ActiveTasksScreen() {
                       <ThemedText type="code" themeColor="textSecondary" style={styles.optionLabel}>
                         PRIORITY
                       </ThemedText>
-                      <View style={styles.chipRow}>
+                      <View
+                        accessibilityRole="radiogroup"
+                        accessibilityLabel="Priority"
+                        style={styles.chipRow}>
                         {PRIORITIES.map((p) => {
                           const active = selectedPriority === p.value;
                           return (
                             <Pressable
                               key={p.value}
                               onPress={() => setSelectedPriority(p.value)}
+                              accessibilityRole="radio"
+                              aria-checked={active}
                               style={[
                                 styles.chip,
                                 {
@@ -235,13 +259,18 @@ export default function ActiveTasksScreen() {
                 <ThemedView
                   type="backgroundElement"
                   style={[styles.statusFilterBar, { borderColor: theme.border }]}>
-                  <View style={styles.statusFilterPills}>
+                  <View
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel="Filter by status"
+                    style={styles.statusFilterPills}>
                     {STATUS_FILTERS.map((status) => {
                       const active = filterStatus === status;
                       return (
                         <Pressable
                           key={status}
                           onPress={() => setFilterStatus(status)}
+                          accessibilityRole="radio"
+                          aria-checked={active}
                           style={[
                             styles.statusChip,
                             {
@@ -285,13 +314,18 @@ export default function ActiveTasksScreen() {
                 {/* Category Filter Pills */}
                 <View style={styles.filterHeaderRow}>
                   <ThemedText type="smallBold">{filterStatus} Tasks</ThemedText>
-                  <View style={styles.filterPills}>
+                  <View
+                    accessibilityRole="radiogroup"
+                    accessibilityLabel="Filter by category"
+                    style={styles.filterPills}>
                     {(['All', ...CATEGORIES] as const).map((cat) => {
                       const active = filterCategory === cat;
                       return (
                         <Pressable
                           key={cat}
                           onPress={() => setFilterCategory(cat)}
+                          accessibilityRole="radio"
+                          aria-checked={active}
                           style={[
                             styles.filterChip,
                             {
@@ -320,43 +354,40 @@ export default function ActiveTasksScreen() {
             )}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
             ListEmptyComponent={
-              <ThemedView
-                type="backgroundElement"
-                style={[styles.emptyCard, { borderColor: theme.border }]}>
-                <View style={[styles.emptyIconBadge, { backgroundColor: theme.accentSoft }]}>
-                  <ThemedText style={[styles.emptyIconText, { color: theme.accent }]}>
-                    {filterStatus === 'Completed' ? '✨' : '✓'}
-                  </ThemedText>
-                </View>
-                <ThemedText type="smallBold" style={styles.emptyTitle}>
-                  {filterStatus === 'Completed'
-                    ? filterCategory === 'All'
-                      ? 'No completed tasks yet'
-                      : `No completed tasks in ${filterCategory}`
-                    : filterCategory === 'All'
-                      ? 'All caught up! Add a task below.'
-                      : `No ${filterStatus.toLowerCase()} tasks in ${filterCategory}`}
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
-                  {filterStatus === 'Completed'
-                    ? 'Swipe right or tap a task checkbox to mark it complete.'
-                    : 'All caught up! Add a task below or swipe tasks to complete or delete them.'}
-                </ThemedText>
-                {completedTodos.length > 0 && filterStatus !== 'Completed' && (
-                  <Pressable
-                    onPress={() => router.push('/explore')}
-                    style={({ pressed }) => [
-                      styles.viewCompletedBtn,
-                      { backgroundColor: theme.accentSoft },
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                      View {completedTodos.length} Completed Task
-                      {completedTodos.length === 1 ? '' : 's'} →
+              isLoaded ? (
+                <ThemedView
+                  type="backgroundElement"
+                  style={[styles.emptyCard, { borderColor: theme.border }]}>
+                  <View style={[styles.emptyIconBadge, { backgroundColor: theme.accentSoft }]}>
+                    <ThemedText style={[styles.emptyIconText, { color: theme.accent }]}>
+                      {filterStatus === 'Completed' ? '✨' : '✓'}
                     </ThemedText>
-                  </Pressable>
-                )}
-              </ThemedView>
+                  </View>
+                  <ThemedText type="smallBold" style={styles.emptyTitle}>
+                    {emptyTitle}
+                  </ThemedText>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
+                    {filterStatus === 'Completed'
+                      ? 'Swipe right or tap a task checkbox to mark it complete.'
+                      : 'Add a task above, then swipe right to complete it or left to delete it.'}
+                  </ThemedText>
+                  {completedTodos.length > 0 && filterStatus !== 'Completed' && (
+                    <Pressable
+                      onPress={() => router.push('/explore')}
+                      accessibilityRole="button"
+                      style={({ pressed }) => [
+                        styles.viewCompletedBtn,
+                        { backgroundColor: theme.accentSoft },
+                        pressed && styles.pressed,
+                      ]}>
+                      <ThemedText type="smallBold" style={{ color: theme.accent }}>
+                        View {completedTodos.length} Completed Task
+                        {completedTodos.length === 1 ? '' : 's'} →
+                      </ThemedText>
+                    </Pressable>
+                  )}
+                </ThemedView>
+              ) : undefined
             }
           />
         </KeyboardAvoidingView>
@@ -429,6 +460,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
+    // Browsers give inputs a default min width that pushes the Add button out of the card.
+    minWidth: 0,
     height: 44,
     borderRadius: Spacing.two,
     borderWidth: 1,

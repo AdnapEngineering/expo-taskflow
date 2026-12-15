@@ -13,6 +13,7 @@ import { Colors, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTodos } from '@/hooks/use-todos';
 
+import classes from './app-tabs.module.css';
 import { ThemedText } from './themed-text';
 import { ThemedView } from './themed-view';
 
@@ -28,7 +29,7 @@ export default function AppTabs() {
             <TabButton>{`Active Tasks (${activeTodos.length})`}</TabButton>
           </TabTrigger>
           <TabTrigger name="explore" href="/explore" asChild>
-            <TabButton>{`Completed & Stats (${completedTodos.length})`}</TabButton>
+            <TabButton>{`Completed (${completedTodos.length})`}</TabButton>
           </TabTrigger>
         </CustomTabList>
       </TabList>
@@ -41,7 +42,9 @@ export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTrigg
   const colors = Colors[scheme === 'dark' ? 'dark' : 'light'];
 
   return (
-    <Pressable {...props} style={({ pressed }) => pressed && styles.pressed}>
+    <Pressable
+      {...props}
+      style={({ pressed }) => [styles.tabButton, pressed && styles.pressed]}>
       <ThemedView
         type={isFocused ? 'accentSoft' : 'backgroundElement'}
         style={[
@@ -50,6 +53,7 @@ export function TabButton({ children, isFocused, ref: _ref, ...props }: TabTrigg
         ]}>
         <ThemedText
           type="smallBold"
+          numberOfLines={1}
           style={isFocused ? { color: colors.accent } : { color: colors.textSecondary }}>
           {children}
         </ThemedText>
@@ -62,12 +66,14 @@ export function CustomTabList(props: TabListProps) {
   return (
     <View {...props} style={styles.tabListContainer}>
       <ThemedView type="backgroundElement" style={styles.innerContainer}>
-        <View style={styles.brandRow}>
-          <Image source={require('@/assets/images/icon.png')} style={styles.brandIcon} />
-          <ThemedText type="smallBold" style={styles.brandText}>
-            TaskFlow
-          </ThemedText>
-        </View>
+        <div className={classes.brand} style={{ marginRight: 'auto' }}>
+          <View style={styles.brandRow}>
+            <Image source={require('@/assets/images/icon.png')} style={styles.brandIcon} />
+            <ThemedText type="smallBold" style={styles.brandText}>
+              TaskFlow
+            </ThemedText>
+          </View>
+        </div>
 
         {props.children}
       </ThemedView>
@@ -90,7 +96,9 @@ const styles = StyleSheet.create({
     borderRadius: Spacing.five,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'center',
     flexGrow: 1,
+    flexShrink: 1,
     gap: Spacing.two,
     maxWidth: MaxContentWidth,
   },
@@ -98,7 +106,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: Spacing.two,
-    marginRight: 'auto',
   },
   brandIcon: {
     width: 24,
@@ -110,6 +117,9 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.7,
+  },
+  tabButton: {
+    flexShrink: 1,
   },
   tabButtonView: {
     paddingVertical: Spacing.one,
