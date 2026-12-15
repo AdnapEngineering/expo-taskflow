@@ -29,6 +29,18 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const theme = useTheme();
   const priorityStyle = PRIORITY_COLORS[todo.priority];
   const swipeableRef = useRef<SwipeableMethods>(null);
+  const isSwiping = useRef(false);
+
+  // On web, releasing a swipe also fires a click on the card. Ignore presses
+  // until that click has been dispatched, or it would undo the swipe's action.
+  const handleSwipeStart = () => {
+    isSwiping.current = true;
+  };
+  const handleSwipeRelease = () => {
+    setTimeout(() => {
+      isSwiping.current = false;
+    }, 0);
+  };
 
   const handleToggle = () => {
     const feedback =
@@ -52,12 +64,24 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
     onDelete(todo.id);
   };
 
+  const handleTogglePress = () => {
+    if (!isSwiping.current) handleToggle();
+  };
+
+  const handleDeletePress = () => {
+    if (!isSwiping.current) handleDelete();
+  };
+
+  // The swipe actions sit behind the card and duplicate its checkbox and delete
+  // button, so both are hidden from screen readers and keyboard focus.
   const renderLeftActions = (
     _progress: unknown,
     _translation: unknown,
     swipeableMethods: SwipeableMethods
   ) => (
     <Pressable
+      aria-hidden
+      tabIndex={-1}
       onPress={() => {
         handleToggle();
         swipeableMethods.close();
@@ -79,6 +103,8 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
     swipeableMethods: SwipeableMethods
   ) => (
     <Pressable
+      aria-hidden
+      tabIndex={-1}
       onPress={() => {
         swipeableMethods.close();
         handleDelete();
@@ -111,6 +137,10 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
         overshootRight={false}
         renderLeftActions={renderLeftActions}
         renderRightActions={renderRightActions}
+        onSwipeableOpenStartDrag={handleSwipeStart}
+        onSwipeableCloseStartDrag={handleSwipeStart}
+        onSwipeableWillOpen={handleSwipeRelease}
+        onSwipeableWillClose={handleSwipeRelease}
         onSwipeableOpen={handleSwipeableOpen}
         containerStyle={styles.swipeContainer}>
         <ThemedView
@@ -120,10 +150,10 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
             { borderColor: theme.border },
           ]}>
           <Pressable
-            onPress={handleToggle}
+            onPress={handleTogglePress}
             hitSlop={12}
             accessibilityRole="checkbox"
-            accessibilityState={{ checked: todo.completed }}
+            aria-checked={todo.completed}
             accessibilityLabel={`Mark "${todo.title}" as ${todo.completed ? 'incomplete' : 'complete'}`}
             style={({ pressed }) => [styles.mainTouchArea, pressed && styles.pressed]}>
             <View
@@ -165,7 +195,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
           </Pressable>
 
           <Pressable
-            onPress={handleDelete}
+            onPress={handleDeletePress}
             hitSlop={12}
             accessibilityRole="button"
             accessibilityLabel={`Delete "${todo.title}"`}
