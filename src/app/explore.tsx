@@ -14,7 +14,7 @@ const CATEGORIES: TodoCategory[] = ['Personal', 'Work', 'Errands'];
 
 export default function CompletedAndStatsScreen() {
   const theme = useTheme();
-  const { todos, activeTodos, completedTodos, toggleTodo, deleteTodo, clearCompleted } =
+  const { todos, activeTodos, completedTodos, isLoaded, toggleTodo, deleteTodo, clearCompleted } =
     useTodos();
 
   const completionRate =
@@ -169,27 +169,30 @@ export default function CompletedAndStatsScreen() {
           )}
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
-            <ThemedView
-              type="backgroundElement"
-              style={[styles.emptyCard, { borderColor: theme.border }]}>
-              <ThemedText type="smallBold" style={styles.emptyTitle}>
-                No completed tasks yet
-              </ThemedText>
-              <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
-                Check off tasks in the Active Tasks tab to see your progress here.
-              </ThemedText>
-              <Pressable
-                onPress={() => router.push('/')}
-                style={({ pressed }) => [
-                  styles.backToActiveBtn,
-                  { backgroundColor: theme.accent },
-                  pressed && styles.pressed,
-                ]}>
-                <ThemedText type="smallBold" style={{ color: '#FFFFFF' }}>
-                  Go to Active Tasks
+            isLoaded ? (
+              <ThemedView
+                type="backgroundElement"
+                style={[styles.emptyCard, { borderColor: theme.border }]}>
+                <ThemedText type="smallBold" style={styles.emptyTitle}>
+                  No completed tasks yet
                 </ThemedText>
-              </Pressable>
-            </ThemedView>
+                <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
+                  Check off tasks in the Active Tasks tab to see your progress here.
+                </ThemedText>
+                <Pressable
+                  onPress={() => router.push('/')}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [
+                    styles.backToActiveBtn,
+                    { backgroundColor: theme.accent },
+                    pressed && styles.pressed,
+                  ]}>
+                  <ThemedText type="smallBold" style={{ color: '#FFFFFF' }}>
+                    Go to Active Tasks
+                  </ThemedText>
+                </Pressable>
+              </ThemedView>
+            ) : undefined
           }
         />
       </SafeAreaView>
