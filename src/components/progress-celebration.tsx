@@ -52,9 +52,15 @@ export function ProgressCelebration({ done, total, isLoaded }: ProgressCelebrati
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch((error) =>
       console.warn('Failed to provide success haptic feedback:', error)
     );
+  }, [done, total, isLoaded]);
+
+  // Separate from the effect above: changing the list mid-celebration must not
+  // cancel the timer, or the banner would never go away.
+  useEffect(() => {
+    if (!celebrating) return;
     const timer = setTimeout(() => setCelebrating(false), CELEBRATION_MS);
     return () => clearTimeout(timer);
-  }, [done, total, isLoaded]);
+  }, [celebrating]);
 
   const fillStyle = useAnimatedStyle(() => ({ width: `${progress.value}%` }));
 
@@ -71,7 +77,7 @@ export function ProgressCelebration({ done, total, isLoaded }: ProgressCelebrati
       <View style={[styles.track, { backgroundColor: theme.accentSoft }]}>
         <Animated.View style={[styles.fill, { backgroundColor: theme.accent }, fillStyle]} />
       </View>
-      {celebrating && (
+      {celebrating && done === total && (
         <Animated.View
           entering={FadeInUp}
           exiting={FadeOut}
