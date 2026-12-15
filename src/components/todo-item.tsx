@@ -19,6 +19,13 @@ const PRIORITY_COLORS: Record<TodoPriority, { bg: string; text: string; label: s
   low: { bg: '#E0F2FE', text: '#0284C7', label: 'Low' },
 };
 
+/** Android only: uses the given effect if this version has it, else one every version supports. */
+function performAndroidHaptic(type: Haptics.AndroidHaptics, minApiLevel: number) {
+  return Haptics.performAndroidHapticsAsync(
+    Number(Platform.Version) >= minApiLevel ? type : Haptics.AndroidHaptics.Context_Click
+  );
+}
+
 interface TodoItemProps {
   todo: Todo;
   onToggle: (id: string) => void;
@@ -30,11 +37,13 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const priorityStyle = PRIORITY_COLORS[todo.priority];
   const swipeableRef = useRef<SwipeableMethods>(null);
   const isSwiping = useRef(false);
+  const swipeActionDone = useRef(false);
 
   // On web, releasing a swipe also fires a click on the card. Ignore presses
   // until that click has been dispatched, or it would undo the swipe's action.
   const handleSwipeStart = () => {
     isSwiping.current = true;
+    swipeActionDone.current = false;
   };
   const handleSwipeRelease = () => {
     setTimeout(() => {
@@ -45,10 +54,9 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const handleToggle = () => {
     const feedback =
       Platform.OS === 'android'
-        ? Haptics.performAndroidHapticsAsync(
-            todo.completed
-              ? Haptics.AndroidHaptics.Toggle_Off
-              : Haptics.AndroidHaptics.Toggle_On
+        ? performAndroidHaptic(
+            todo.completed ? Haptics.AndroidHaptics.Toggle_Off : Haptics.AndroidHaptics.Toggle_On,
+            34
           )
         : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void feedback.catch((error) => console.warn('Failed to provide toggle haptic feedback:', error));
@@ -58,7 +66,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const handleDelete = () => {
     const feedback =
       Platform.OS === 'android'
-        ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm)
+        ? performAndroidHaptic(Haptics.AndroidHaptics.Confirm, 30)
         : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void feedback.catch((error) => console.warn('Failed to provide delete haptic feedback:', error));
     onDelete(todo.id);
@@ -72,6 +80,14 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
     if (!isSwiping.current) handleDelete();
   };
 
+  // Opening the row runs its action, and so does tapping the revealed button.
+  // Allow one per swipe, or a tap while the row closes would undo it.
+  const runSwipeAction = (action: () => void) => {
+    if (swipeActionDone.current) return;
+    swipeActionDone.current = true;
+    action();
+  };
+
   // The swipe actions sit behind the card and duplicate its checkbox and delete
   // button, so both are hidden from screen readers and keyboard focus.
   const renderLeftActions = (
@@ -83,7 +99,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
       aria-hidden
       tabIndex={-1}
       onPress={() => {
-        handleToggle();
+        runSwipeAction(handleToggle);
         swipeableMethods.close();
       }}
       style={[
@@ -107,7 +123,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
       tabIndex={-1}
       onPress={() => {
         swipeableMethods.close();
-        handleDelete();
+        runSwipeAction(handleDelete);
       }}
       style={[styles.swipeAction, styles.rightAction, { backgroundColor: '#EF4444' }]}>
       <ThemedText style={styles.swipeActionText}>✕ Delete</ThemedText>
@@ -116,10 +132,10 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
 
   const handleSwipeableOpen = (direction: SwipeDirection) => {
     if (direction === SwipeDirection.RIGHT) {
-      handleToggle();
+      runSwipeAction(handleToggle);
       swipeableRef.current?.close();
     } else if (direction === SwipeDirection.LEFT) {
-      handleDelete();
+      runSwipeAction(handleDelete);
     }
   };
 
@@ -154,7 +170,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
             hitSlop={12}
             accessibilityRole="checkbox"
             aria-checked={todo.completed}
-            accessibilityLabel={`Mark "${todo.title}" as ${todo.completed ? 'incomplete' : 'complete'}`}
+            accessibilityLabel={`Mark "${todo.title}" as ${todo.completed ? 'incomplete' : 'complete'}, ${todo.category}, ${todo.priority} priority`}
             style={({ pressed }) => [styles.mainTouchArea, pressed && styles.pressed]}>
             <View
               style={[
