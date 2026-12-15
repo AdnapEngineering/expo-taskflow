@@ -15,10 +15,12 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { ProgressCelebration } from '@/components/progress-celebration';
+import { LoadErrorCard, SaveErrorBanner } from '@/components/storage-notices';
 import { TodoItem } from '@/components/todo-item';
 import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, TodoPriority, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
+import { completionPercent } from '@/utils/percent';
 
 const CATEGORIES: TodoCategory[] = ['Personal', 'Work', 'Errands'];
 const STATUS_FILTERS = ['All', 'Active', 'Completed'] as const;
@@ -41,6 +43,7 @@ export default function ActiveTasksScreen() {
     deleteTodo,
     clearCompleted,
     isLoaded,
+    loadFailed,
   } = useTodos();
 
   const [title, setTitle] = useState('');
@@ -60,8 +63,20 @@ export default function ActiveTasksScreen() {
     return baseList.filter((todo) => todo.category === filterCategory);
   }, [todos, activeTodos, completedTodos, filterStatus, filterCategory]);
 
-  const completionPercent =
-    todos.length > 0 ? Math.round((completedTodos.length / todos.length) * 100) : 0;
+  const donePercent = completionPercent(completedTodos.length, todos.length);
+  const canAdd = title.trim().length > 0 && !loadFailed;
+
+  // "Clear completed" follows the category filter, so it never deletes tasks from a hidden category.
+  const clearCategory = filterCategory === 'All' ? undefined : filterCategory;
+  const clearableCount = clearCategory
+    ? completedTodos.filter((todo) => todo.category === clearCategory).length
+    : completedTodos.length;
+
+  const remainingLabel = isLoaded
+    ? `${activeTodos.length} task${activeTodos.length === 1 ? '' : 's'} remaining`
+    : loadFailed
+      ? 'Tasks unavailable'
+      : 'Loading tasks…';
 
   const statusLabel = filterStatus === 'All' ? '' : `${filterStatus.toLowerCase()} `;
   const emptyTitle =
@@ -74,7 +89,7 @@ export default function ActiveTasksScreen() {
           : 'All caught up!';
 
   const handleAdd = () => {
-    if (!title.trim()) return;
+    if (!canAdd) return;
     addTodo(title, selectedPriority, selectedCategory);
     setTitle('');
   };
@@ -85,6 +100,7 @@ export default function ActiveTasksScreen() {
         <KeyboardAvoidingView
           style={styles.keyboardContainer}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+          <SaveErrorBanner />
           <FlatList
             data={filteredTodos}
             keyExtractor={(item) => item.id}
@@ -105,11 +121,9 @@ export default function ActiveTasksScreen() {
                         TaskFlow
                       </ThemedText>
                       <ThemedText type="small" themeColor="textSecondary">
-                        {!isLoaded
-                          ? 'Loading tasks…'
-                          : activeTodos.length === 0
-                            ? 'All caught up for today!'
-                            : `${activeTodos.length} task${activeTodos.length === 1 ? '' : 's'} remaining`}
+                        {isLoaded && activeTodos.length === 0
+                          ? 'All caught up for today!'
+                          : remainingLabel}
                       </ThemedText>
                     </View>
                   </View>
@@ -117,14 +131,14 @@ export default function ActiveTasksScreen() {
                   <Pressable
                     onPress={() => router.push('/explore')}
                     accessibilityRole="button"
-                    accessibilityLabel={`${completionPercent}% done, view stats`}
+                    accessibilityLabel={isLoaded ? `${donePercent}% done, view stats` : 'View stats'}
                     style={({ pressed }) => [
                       styles.progressBadge,
                       { backgroundColor: theme.accentSoft, borderColor: theme.accent },
                       pressed && styles.pressed,
                     ]}>
                     <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                      {completionPercent}% Done
+                      {isLoaded ? `${donePercent}% Done` : 'Stats'}
                     </ThemedText>
                   </Pressable>
                 </View>
@@ -158,22 +172,20 @@ export default function ActiveTasksScreen() {
                     />
                     <Pressable
                       onPress={handleAdd}
-                      disabled={!title.trim()}
+                      disabled={!canAdd}
                       accessibilityRole="button"
                       accessibilityLabel="Add task"
                       style={({ pressed }) => [
                         styles.addButton,
                         {
-                          backgroundColor: title.trim()
-                            ? theme.accent
-                            : theme.backgroundSelected,
+                          backgroundColor: canAdd ? theme.accent : theme.backgroundSelected,
                         },
                         pressed && styles.pressed,
                       ]}>
                       <ThemedText
                         type="smallBold"
                         style={{
-                          color: title.trim() ? '#FFFFFF' : theme.textSecondary,
+                          color: canAdd ? '#FFFFFF' : theme.textSecondary,
                         }}>
                         + Add
                       </ThemedText>
@@ -292,19 +304,19 @@ export default function ActiveTasksScreen() {
 
                   <View style={styles.counterRow}>
                     <ThemedText type="small" themeColor="textSecondary">
-                      {`${activeTodos.length} task${activeTodos.length === 1 ? '' : 's'} remaining`}
+                      {remainingLabel}
                     </ThemedText>
-                    {completedTodos.length > 0 && (
+                    {clearableCount > 0 && (
                       <Pressable
-                        onPress={clearCompleted}
+                        onPress={() => clearCompleted(clearCategory)}
                         accessibilityRole="button"
-                        accessibilityLabel="Clear completed tasks"
+                        accessibilityLabel={`Clear ${clearableCount} completed ${clearCategory ? `${clearCategory} ` : ''}task${clearableCount === 1 ? '' : 's'}`}
                         style={({ pressed }) => [
                           styles.clearCompletedBtn,
                           pressed && styles.pressed,
                         ]}>
                         <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                          Clear completed
+                          Clear completed ({clearableCount})
                         </ThemedText>
                       </Pressable>
                     )}
@@ -354,7 +366,9 @@ export default function ActiveTasksScreen() {
             )}
             ItemSeparatorComponent={() => <View style={styles.separator} />}
             ListEmptyComponent={
-              isLoaded ? (
+              loadFailed ? (
+                <LoadErrorCard />
+              ) : isLoaded ? (
                 <ThemedView
                   type="backgroundElement"
                   style={[styles.emptyCard, { borderColor: theme.border }]}>

@@ -5,26 +5,35 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
+import { LoadErrorCard, SaveErrorBanner } from '@/components/storage-notices';
 import { TodoItem } from '@/components/todo-item';
 import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
+import { completionPercent } from '@/utils/percent';
 
 const CATEGORIES: TodoCategory[] = ['Personal', 'Work', 'Errands'];
 
 export default function CompletedAndStatsScreen() {
   const theme = useTheme();
-  const { todos, activeTodos, completedTodos, isLoaded, toggleTodo, deleteTodo, clearCompleted } =
-    useTodos();
+  const {
+    todos,
+    activeTodos,
+    completedTodos,
+    isLoaded,
+    loadFailed,
+    toggleTodo,
+    deleteTodo,
+    clearCompleted,
+  } = useTodos();
 
-  const completionRate =
-    todos.length > 0 ? Math.round((completedTodos.length / todos.length) * 100) : 0;
+  const completionRate = completionPercent(completedTodos.length, todos.length);
 
   const categoryStats = useMemo(() => {
     return CATEGORIES.map((category) => {
       const allInCat = todos.filter((t) => t.category === category);
       const doneInCat = allInCat.filter((t) => t.completed);
-      const pct = allInCat.length > 0 ? Math.round((doneInCat.length / allInCat.length) * 100) : 0;
+      const pct = completionPercent(doneInCat.length, allInCat.length);
       return {
         category,
         total: allInCat.length,
@@ -34,9 +43,23 @@ export default function CompletedAndStatsScreen() {
     });
   }, [todos]);
 
+  // Zeros here would read as "no tasks" when the truth is unknown.
+  if (loadFailed) {
+    return (
+      <ThemedView style={styles.screen}>
+        <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
+          <View style={styles.listContent}>
+            <LoadErrorCard />
+          </View>
+        </SafeAreaView>
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView style={styles.screen}>
       <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
+        <SaveErrorBanner />
         <FlatList
           data={completedTodos}
           keyExtractor={(item) => item.id}
@@ -148,7 +171,7 @@ export default function CompletedAndStatsScreen() {
                 </ThemedText>
                 {completedTodos.length > 0 && (
                   <Pressable
-                    onPress={clearCompleted}
+                    onPress={() => clearCompleted()}
                     accessibilityRole="button"
                     accessibilityLabel="Clear all completed tasks"
                     style={({ pressed }) => [

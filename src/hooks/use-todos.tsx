@@ -36,6 +36,10 @@ interface TodoRow {
 const DB_NAME = 'taskflow.db';
 const WEB_STORAGE_KEY = 'taskflow-todos-v1';
 
+const NATIVE_SAVE_ERROR = "Couldn't save your last change. The list shows what's saved.";
+const WEB_SAVE_ERROR =
+  "Couldn't save to this browser. Recent changes will be lost when you close this tab.";
+
 // Bump when the seed contents change; PRAGMA user_version records which seed ran.
 const SEED_VERSION = 1;
 
@@ -88,13 +92,6 @@ function enqueueDbTask<T>(task: () => Promise<T>): Promise<T> {
   return result;
 }
 
-function persist(action: string, write: (db: SQLite.SQLiteDatabase) => Promise<unknown>) {
-  if (Platform.OS === 'web') return;
-  enqueueDbTask(async () => write(await getDatabase())).catch((err) =>
-    console.warn(`Failed to ${action} in SQLite:`, err)
-  );
-}
-
 function rowToTodo(row: TodoRow): Todo {
   return {
     id: row.id,
@@ -107,13 +104,25 @@ function rowToTodo(row: TodoRow): Todo {
   };
 }
 
+async function readTodos(): Promise<Todo[]> {
+  const db = await getDatabase();
+  const rows = await db.getAllAsync<TodoRow>('SELECT * FROM todos ORDER BY created_at DESC');
+  return rows.map(rowToTodo);
+}
+
+function parseWebTodos(raw: string): Todo[] | null {
+  const stored: unknown = JSON.parse(raw);
+  return Array.isArray(stored) ? (stored as Todo[]) : null;
+}
+
+/** Rejects if the native database can't be read, so a failure isn't mistaken for an empty list. */
 async function initAndLoadTodos(): Promise<Todo[]> {
   if (Platform.OS === 'web') {
     try {
       const raw = globalThis.localStorage?.getItem(WEB_STORAGE_KEY);
       if (raw) {
-        const stored: unknown = JSON.parse(raw);
-        if (Array.isArray(stored)) return stored as Todo[];
+        const stored = parseWebTodos(raw);
+        if (stored) return stored;
         console.warn('Ignoring malformed todos in web storage');
       }
       globalThis.localStorage?.setItem(WEB_STORAGE_KEY, JSON.stringify(INITIAL_TODOS));
@@ -123,52 +132,44 @@ async function initAndLoadTodos(): Promise<Todo[]> {
     return INITIAL_TODOS;
   }
 
-  try {
-    const db = await getDatabase();
-    const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
+  const db = await getDatabase();
+  const versionRow = await db.getFirstAsync<{ user_version: number }>('PRAGMA user_version');
 
-    // Seed exactly once per install. An empty table later means the user cleared it.
-    if ((versionRow?.user_version ?? 0) < SEED_VERSION) {
-      const countRow = await db.getFirstAsync<{ count: number }>(
-        'SELECT COUNT(*) as count FROM todos'
-      );
-      await db.withTransactionAsync(async () => {
-        if (!countRow || countRow.count === 0) {
-          for (const todo of INITIAL_TODOS) {
-            await db.runAsync(
-              `INSERT OR REPLACE INTO todos (id, title, completed, priority, category, created_at, completed_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)`,
-              todo.id,
-              todo.title,
-              todo.completed ? 1 : 0,
-              todo.priority,
-              todo.category,
-              todo.createdAt,
-              todo.completedAt ?? null
-            );
-          }
-        }
-        await db.execAsync(`PRAGMA user_version = ${SEED_VERSION}`);
-      });
-    }
-
-    const rows = await db.getAllAsync<TodoRow>(
-      'SELECT * FROM todos ORDER BY created_at DESC'
+  // Seed exactly once per install. An empty table later means the user cleared it.
+  if ((versionRow?.user_version ?? 0) < SEED_VERSION) {
+    const countRow = await db.getFirstAsync<{ count: number }>(
+      'SELECT COUNT(*) as count FROM todos'
     );
-    return rows.map(rowToTodo);
-  } catch (err) {
-    console.warn('Failed to load todos from SQLite:', err);
-    return [];
+    await db.withTransactionAsync(async () => {
+      if (!countRow || countRow.count === 0) {
+        for (const todo of INITIAL_TODOS) {
+          await db.runAsync(
+            `INSERT OR REPLACE INTO todos (id, title, completed, priority, category, created_at, completed_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            todo.id,
+            todo.title,
+            todo.completed ? 1 : 0,
+            todo.priority,
+            todo.category,
+            todo.createdAt,
+            todo.completedAt ?? null
+          );
+        }
+      }
+      await db.execAsync(`PRAGMA user_version = ${SEED_VERSION}`);
+    });
   }
+
+  return readTodos();
 }
 
-function syncWebStorage(todos: Todo[]) {
-  if (Platform.OS === 'web') {
-    try {
-      globalThis.localStorage?.setItem(WEB_STORAGE_KEY, JSON.stringify(todos));
-    } catch (err) {
-      console.warn('Failed to save todos to web storage:', err);
-    }
+function saveWebTodos(todos: Todo[]): boolean {
+  try {
+    globalThis.localStorage.setItem(WEB_STORAGE_KEY, JSON.stringify(todos));
+    return true;
+  } catch (err) {
+    console.warn('Failed to save todos to web storage:', err);
+    return false;
   }
 }
 
@@ -177,10 +178,16 @@ interface TodoContextValue {
   activeTodos: Todo[];
   completedTodos: Todo[];
   isLoaded: boolean;
+  loadFailed: boolean;
+  retryLoad: () => void;
+  /** Message to show when a change couldn't be saved. */
+  saveError: string | null;
+  dismissSaveError: () => void;
   addTodo: (title: string, priority?: TodoPriority, category?: TodoCategory) => void;
   toggleTodo: (id: string) => void;
   deleteTodo: (id: string) => void;
-  clearCompleted: () => void;
+  /** Deletes completed todos, or only those in one category. */
+  clearCompleted: (category?: TodoCategory) => void;
 }
 
 const TodoContext = createContext<TodoContextValue | null>(null);
@@ -189,28 +196,94 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
   const [todos, setTodos] = useState<Todo[]>([]);
   const todosRef = useRef<Todo[]>([]);
   const [isLoaded, setIsLoaded] = useState(false);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  // Counts local changes, so a resync can tell if one happened while it was reading.
+  const changeCount = useRef(0);
 
-  const updateTodos = useCallback((update: (current: Todo[]) => Todo[]) => {
-    const next = update(todosRef.current);
+  const replaceTodos = useCallback((next: Todo[]) => {
     todosRef.current = next;
     setTodos(next);
-    syncWebStorage(next);
   }, []);
 
+  const updateTodos = useCallback(
+    (update: (current: Todo[]) => Todo[]) => {
+      const next = update(todosRef.current);
+      changeCount.current += 1;
+      replaceTodos(next);
+      if (Platform.OS === 'web') {
+        setSaveError(saveWebTodos(next) ? null : WEB_SAVE_ERROR);
+      }
+    },
+    [replaceTodos]
+  );
+
+  /** Makes the list match the database again after a failed write. */
+  const resync = useCallback(async () => {
+    try {
+      let saved: Todo[];
+      let startedAt: number;
+      do {
+        startedAt = changeCount.current;
+        saved = await enqueueDbTask(readTodos);
+      } while (startedAt !== changeCount.current);
+      replaceTodos(saved);
+    } catch (err) {
+      console.warn('Failed to reload todos from SQLite:', err);
+    }
+  }, [replaceTodos]);
+
+  const persist = useCallback(
+    (action: string, write: (db: SQLite.SQLiteDatabase) => Promise<unknown>) => {
+      if (Platform.OS === 'web') return;
+      enqueueDbTask(async () => write(await getDatabase())).catch((err) => {
+        console.warn(`Failed to ${action} in SQLite:`, err);
+        setSaveError(NATIVE_SAVE_ERROR);
+        void resync();
+      });
+    },
+    [resync]
+  );
+
+  const dismissSaveError = useCallback(() => setSaveError(null), []);
+
+  const load = useCallback(() => {
+    enqueueDbTask(initAndLoadTodos)
+      .then((loaded) => {
+        // Keep anything added while loading; its insert is queued behind this load.
+        const current = todosRef.current;
+        const currentIds = new Set(current.map((todo) => todo.id));
+        replaceTodos([...current, ...loaded.filter((todo) => !currentIds.has(todo.id))]);
+        setIsLoaded(true);
+      })
+      .catch((err) => {
+        console.warn('Failed to load todos from SQLite:', err);
+        setLoadFailed(true);
+      });
+  }, [replaceTodos]);
+
+  const retryLoad = useCallback(() => {
+    setLoadFailed(false);
+    load();
+  }, [load]);
+
+  useEffect(load, [load]);
+
+  // Follow changes made in other tabs, so this tab doesn't overwrite them with a stale list.
   useEffect(() => {
-    let mounted = true;
-    enqueueDbTask(initAndLoadTodos).then((loaded) => {
-      if (!mounted) return;
-      // Keep anything added while loading; its insert is queued behind this load.
-      const next = [...todosRef.current, ...loaded];
-      todosRef.current = next;
-      setTodos(next);
-      setIsLoaded(true);
-    });
-    return () => {
-      mounted = false;
+    if (Platform.OS !== 'web') return;
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key !== WEB_STORAGE_KEY || !event.newValue) return;
+      try {
+        const stored = parseWebTodos(event.newValue);
+        if (stored) replaceTodos(stored);
+      } catch (err) {
+        console.warn('Ignoring malformed todos from another tab:', err);
+      }
     };
-  }, []);
+    window.addEventListener('storage', handleStorage);
+    return () => window.removeEventListener('storage', handleStorage);
+  }, [replaceTodos]);
 
   const addTodo = useCallback(
     (title: string, priority: TodoPriority = 'medium', category: TodoCategory = 'Personal') => {
@@ -241,7 +314,7 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
         )
       );
     },
-    [updateTodos]
+    [updateTodos, persist]
   );
 
   const toggleTodo = useCallback(
@@ -272,7 +345,7 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
         )
       );
     },
-    [updateTodos]
+    [updateTodos, persist]
   );
 
   const deleteTodo = useCallback(
@@ -281,16 +354,23 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
       updateTodos((current) => current.filter((todo) => todo.id !== id));
       persist('delete todo', (db) => db.runAsync('DELETE FROM todos WHERE id = ?', id));
     },
-    [updateTodos]
+    [updateTodos, persist]
   );
 
-  const clearCompleted = useCallback(() => {
-    if (!todosRef.current.some((todo) => todo.completed)) return;
-    updateTodos((current) => current.filter((todo) => !todo.completed));
-    persist('clear completed todos', (db) =>
-      db.runAsync('DELETE FROM todos WHERE completed = 1')
-    );
-  }, [updateTodos]);
+  const clearCompleted = useCallback(
+    (category?: TodoCategory) => {
+      const shouldClear = (todo: Todo) =>
+        todo.completed && (!category || todo.category === category);
+      if (!todosRef.current.some(shouldClear)) return;
+      updateTodos((current) => current.filter((todo) => !shouldClear(todo)));
+      persist('clear completed todos', (db) =>
+        category
+          ? db.runAsync('DELETE FROM todos WHERE completed = 1 AND category = ?', category)
+          : db.runAsync('DELETE FROM todos WHERE completed = 1')
+      );
+    },
+    [updateTodos, persist]
+  );
 
   const activeTodos = useMemo(() => todos.filter((todo) => !todo.completed), [todos]);
   const completedTodos = useMemo(
@@ -307,12 +387,29 @@ export function TodoProvider({ children }: { children: React.ReactNode }) {
       activeTodos,
       completedTodos,
       isLoaded,
+      loadFailed,
+      retryLoad,
+      saveError,
+      dismissSaveError,
       addTodo,
       toggleTodo,
       deleteTodo,
       clearCompleted,
     }),
-    [todos, activeTodos, completedTodos, isLoaded, addTodo, toggleTodo, deleteTodo, clearCompleted]
+    [
+      todos,
+      activeTodos,
+      completedTodos,
+      isLoaded,
+      loadFailed,
+      retryLoad,
+      saveError,
+      dismissSaveError,
+      addTodo,
+      toggleTodo,
+      deleteTodo,
+      clearCompleted,
+    ]
   );
 
   return <TodoContext.Provider value={value}>{children}</TodoContext.Provider>;
