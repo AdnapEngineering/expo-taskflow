@@ -1,61 +1,61 @@
 import { router } from 'expo-router';
-import React, { useMemo } from 'react';
-import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
-import Animated from 'react-native-reanimated';
+import { useMemo } from 'react';
+import { FlatList, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { Button } from '@/components/button';
+import { EmptyState } from '@/components/empty-state';
+import { SaveErrorBanner } from '@/components/save-error-banner';
+import { ScreenHeader } from '@/components/screen-header';
+import { TaskSegments } from '@/components/task-segments';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { LoadErrorCard, SaveErrorBanner } from '@/components/storage-notices';
-import { EmptyStateEntering, TodoItem } from '@/components/todo-item';
-import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
-import { TodoCategory, useTodos } from '@/hooks/use-todos';
-import { useTheme } from '@/hooks/use-theme';
+import { TodoDivider, TodoItem } from '@/components/todo-item';
+import { CATEGORIES } from '@/constants/task-options';
+import { Gutter, MaxContentWidth, ScreenPadding, Spacing, TabScreenEdges } from '@/constants/theme';
+import { useTodos } from '@/hooks/use-todos';
 import { completionPercent } from '@/utils/percent';
 
-const CATEGORIES: TodoCategory[] = ['Personal', 'Work', 'Errands'];
-
-export default function CompletedAndStatsScreen() {
-  const theme = useTheme();
+export default function ProgressScreen() {
   const {
     todos,
-    activeTodos,
     completedTodos,
     isLoaded,
     loadFailed,
+    retryLoad,
+    saveError,
     toggleTodo,
     deleteTodo,
     clearCompleted,
   } = useTodos();
 
-  const completionRate = completionPercent(completedTodos.length, todos.length);
+  const done = completedTodos.length;
+  const total = todos.length;
 
-  const categoryStats = useMemo(() => {
-    return CATEGORIES.map((category) => {
-      const allInCat = todos.filter((t) => t.category === category);
-      const doneInCat = allInCat.filter((t) => t.completed);
-      const pct = completionPercent(doneInCat.length, allInCat.length);
-      return {
-        category,
-        total: allInCat.length,
-        completed: doneInCat.length,
-        pct,
-      };
-    });
-  }, [todos]);
+  const categories = useMemo(
+    () =>
+      CATEGORIES.map((category) => {
+        const inCategory = todos.filter((todo) => todo.category === category);
+        return {
+          category,
+          total: inCategory.length,
+          done: inCategory.filter((todo) => todo.completed).length,
+        };
+      }),
+    [todos]
+  );
 
-  // Zeros here would read as "no tasks" when the truth is unknown.
-  if (loadFailed) {
-    return (
-      <ThemedView style={styles.screen}>
-        <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
-          <View style={styles.listContent}>
-            <LoadErrorCard />
-          </View>
-        </SafeAreaView>
-      </ThemedView>
-    );
-  }
+  const header = loadFailed
+    ? // Zeros here would read as "no tasks" when the truth is unknown.
+      { headline: 'Progress unavailable', detail: 'Try loading your tasks again below.' }
+    : !isLoaded
+      ? { headline: 'Progress', detail: 'Loading…' }
+      : total === 0
+        ? { headline: 'No progress yet', detail: 'Add a task to start tracking it.' }
+        : {
+            headline: `${completionPercent(done, total)}% done`,
+            detail: `${done} of ${total} task${total === 1 ? '' : 's'}`,
+          };
 
   return (
     <ThemedView style={styles.screen}>
@@ -64,160 +64,60 @@ export default function CompletedAndStatsScreen() {
         <FlatList
           data={completedTodos}
           keyExtractor={(item) => item.id}
-          contentContainerStyle={styles.listContent}
+          contentContainerStyle={[styles.listContent, saveError !== null && styles.belowBanner]}
           showsVerticalScrollIndicator={false}
           ListHeaderComponent={
-            <View style={styles.headerWrapper}>
-              {/* Header */}
-              <View style={styles.titleSection}>
-                <ThemedText type="subtitle" style={styles.pageTitle}>
-                  Completed & Stats
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary">
-                  Track your TaskFlow productivity and review finished items
-                </ThemedText>
-              </View>
+            <View style={styles.top}>
+              <ScreenHeader {...header} done={done} total={total} />
 
-              {/* Hero Progress Card */}
-              <ThemedView
-                type="backgroundElement"
-                style={[styles.heroStatsCard, { borderColor: theme.border }]}>
-                <View style={styles.heroTopRow}>
-                  <View>
-                    <ThemedText type="code" themeColor="textSecondary">
-                      COMPLETION RATE
-                    </ThemedText>
-                    <ThemedText type="title" style={[styles.rateNumber, { color: theme.accent }]}>
-                      {completionRate}%
-                    </ThemedText>
-                  </View>
-
-                  <View style={styles.statGrid}>
-                    <View style={[styles.statBox, { backgroundColor: theme.background }]}>
-                      <ThemedText type="smallBold" style={{ color: theme.accent }}>
-                        {completedTodos.length}
-                      </ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
-                        Done
-                      </ThemedText>
-                    </View>
-
-                    <View style={[styles.statBox, { backgroundColor: theme.background }]}>
-                      <ThemedText type="smallBold">{activeTodos.length}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
-                        Active
-                      </ThemedText>
-                    </View>
-
-                    <View style={[styles.statBox, { backgroundColor: theme.background }]}>
-                      <ThemedText type="smallBold">{todos.length}</ThemedText>
-                      <ThemedText type="small" themeColor="textSecondary" style={styles.statLabel}>
-                        Total
-                      </ThemedText>
-                    </View>
-                  </View>
-                </View>
-
-                <View style={[styles.progressTrack, { backgroundColor: theme.backgroundSelected }]}>
-                  <View
-                    style={[
-                      styles.progressFill,
-                      {
-                        backgroundColor: theme.accent,
-                        width: `${completionRate}%`,
-                      },
-                    ]}
-                  />
-                </View>
-              </ThemedView>
-
-              {/* Category Breakdown */}
-              <ThemedView
-                type="backgroundElement"
-                style={[styles.categoryCard, { borderColor: theme.border }]}>
-                <ThemedText type="smallBold">Category Breakdown</ThemedText>
-                <View style={styles.categoryRows}>
-                  {categoryStats.map((stat) => (
-                    <View key={stat.category} style={styles.categoryRow}>
-                      <View style={styles.categoryHeader}>
-                        <ThemedText type="small">{stat.category}</ThemedText>
-                        <ThemedText type="small" themeColor="textSecondary">
-                          {stat.completed} / {stat.total} ({stat.pct}%)
+              {total > 0 && (
+                <View style={styles.categories}>
+                  {categories.map((item) => (
+                    <View key={item.category} style={styles.category}>
+                      <View style={styles.categoryText}>
+                        <ThemedText type="heading">{item.category}</ThemedText>
+                        <ThemedText themeColor="textSecondary">
+                          {item.total === 0 ? 'No tasks' : `${item.done} of ${item.total} done`}
                         </ThemedText>
                       </View>
-                      <View
-                        style={[
-                          styles.miniTrack,
-                          { backgroundColor: theme.backgroundSelected },
-                        ]}>
-                        <View
-                          style={[
-                            styles.miniFill,
-                            {
-                              backgroundColor: theme.accent,
-                              width: `${stat.pct}%`,
-                            },
-                          ]}
-                        />
-                      </View>
+                      <TaskSegments label={item.category} done={item.done} total={item.total} />
                     </View>
                   ))}
                 </View>
-              </ThemedView>
+              )}
 
-              {/* Completed Section Header */}
-              <View style={styles.completedHeaderRow}>
-                <ThemedText type="smallBold">
-                  Completed Tasks ({completedTodos.length})
-                </ThemedText>
-                {completedTodos.length > 0 && (
-                  <Pressable
+              {done > 0 && (
+                <View style={styles.doneHeader}>
+                  <ThemedText type="heading" accessibilityRole="header">
+                    Done
+                  </ThemedText>
+                  <Button
+                    label={`Clear done (${done})`}
+                    accessibilityLabel={`Clear ${done} done task${done === 1 ? '' : 's'}`}
                     onPress={() => clearCompleted()}
-                    accessibilityRole="button"
-                    accessibilityLabel="Clear all completed tasks"
-                    style={({ pressed }) => [
-                      styles.clearBtn,
-                      { backgroundColor: theme.accentSoft },
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText style={[styles.clearBtnText, { color: theme.accent }]}>
-                      Clear Completed
-                    </ThemedText>
-                  </Pressable>
-                )}
-              </View>
+                  />
+                </View>
+              )}
             </View>
           }
           renderItem={({ item }) => (
             <TodoItem todo={item} onToggle={toggleTodo} onDelete={deleteTodo} />
           )}
-          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          ItemSeparatorComponent={TodoDivider}
           ListEmptyComponent={
-            isLoaded ? (
-              <Animated.View entering={EmptyStateEntering}>
-                <ThemedView
-                  type="backgroundElement"
-                  style={[styles.emptyCard, { borderColor: theme.border }]}>
-                  <ThemedText type="smallBold" style={styles.emptyTitle}>
-                    No completed tasks yet
-                  </ThemedText>
-                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
-                    Check off tasks in the Active Tasks tab to see your progress here.
-                  </ThemedText>
-                  <Pressable
-                    onPress={() => router.push('/')}
-                    accessibilityRole="button"
-                    style={({ pressed }) => [
-                      styles.backToActiveBtn,
-                      { backgroundColor: theme.accent },
-                      pressed && styles.pressed,
-                    ]}>
-                    <ThemedText type="smallBold" style={{ color: '#FFFFFF' }}>
-                      Go to Active Tasks
-                    </ThemedText>
-                  </Pressable>
-                </ThemedView>
-              </Animated.View>
+            loadFailed ? (
+              <EmptyState
+                isError
+                title="Couldn't load your tasks"
+                message="They're still saved. The app just couldn't read them."
+                action={{ label: 'Try again', onPress: retryLoad }}
+              />
+            ) : isLoaded ? (
+              <EmptyState
+                title="Nothing done yet"
+                message="Tasks you finish will show up here."
+                action={{ label: 'Go to tasks', onPress: () => router.push('/') }}
+              />
             ) : undefined
           }
         />
@@ -237,129 +137,31 @@ const styles = StyleSheet.create({
     maxWidth: MaxContentWidth,
   },
   listContent: {
-    paddingHorizontal: Spacing.three,
-    paddingTop: Platform.OS === 'web' ? Spacing.six : Spacing.three,
-    paddingBottom: BottomTabInset + Spacing.five,
+    paddingTop: ScreenPadding.top,
+    paddingBottom: ScreenPadding.bottom,
   },
-  headerWrapper: {
-    gap: Spacing.three,
-    marginBottom: Spacing.three,
+  belowBanner: {
+    paddingTop: Spacing.five,
   },
-  titleSection: {
-    gap: Spacing.half,
+  top: {
+    paddingHorizontal: Gutter,
+    paddingBottom: Spacing.two,
+    gap: Spacing.six,
   },
-  pageTitle: {
-    fontSize: 26,
-    lineHeight: 32,
+  categories: {
+    gap: Spacing.five,
   },
-  heroStatsCard: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
-    borderWidth: 1,
-    gap: Spacing.three,
+  category: {
+    gap: Spacing.two,
   },
-  heroTopRow: {
+  categoryText: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    justifyContent: 'space-between',
+  },
+  doneHeader: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: Spacing.two,
-  },
-  rateNumber: {
-    fontSize: 38,
-    lineHeight: 44,
-    marginTop: 2,
-  },
-  statGrid: {
-    flexDirection: 'row',
-    gap: Spacing.two,
-  },
-  statBox: {
-    minWidth: 64,
-    paddingVertical: Spacing.two,
-    paddingHorizontal: Spacing.two,
-    borderRadius: Spacing.two,
-    alignItems: 'center',
-  },
-  statLabel: {
-    fontSize: 12,
-  },
-  progressTrack: {
-    height: 10,
-    borderRadius: 5,
-    overflow: 'hidden',
-  },
-  progressFill: {
-    height: '100%',
-    borderRadius: 5,
-  },
-  categoryCard: {
-    padding: Spacing.three,
-    borderRadius: Spacing.three,
-    borderWidth: 1,
-    gap: Spacing.two,
-  },
-  categoryRows: {
-    gap: Spacing.two,
-  },
-  categoryRow: {
-    gap: Spacing.one,
-  },
-  categoryHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-  },
-  miniTrack: {
-    height: 6,
-    borderRadius: 3,
-    overflow: 'hidden',
-  },
-  miniFill: {
-    height: '100%',
-    borderRadius: 3,
-  },
-  completedHeaderRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    marginTop: Spacing.one,
-  },
-  clearBtn: {
-    paddingHorizontal: Spacing.two,
-    paddingVertical: 4,
-    borderRadius: Spacing.two,
-  },
-  clearBtnText: {
-    fontSize: 12,
-    lineHeight: 16,
-    fontWeight: '700',
-  },
-  separator: {
-    height: Spacing.two,
-  },
-  emptyCard: {
-    padding: Spacing.four,
-    borderRadius: Spacing.three,
-    borderWidth: 1,
-    alignItems: 'center',
-    gap: Spacing.two,
-    marginTop: Spacing.two,
-  },
-  emptyTitle: {
-    textAlign: 'center',
-    fontSize: 16,
-  },
-  emptySubtitle: {
-    textAlign: 'center',
-  },
-  backToActiveBtn: {
-    marginTop: Spacing.one,
-    paddingHorizontal: Spacing.three,
-    paddingVertical: Spacing.two,
-    borderRadius: Spacing.three,
-  },
-  pressed: {
-    opacity: 0.75,
   },
 });
