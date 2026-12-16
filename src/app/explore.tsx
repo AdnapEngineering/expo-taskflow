@@ -1,30 +1,40 @@
 import { router } from 'expo-router';
 import React, { useMemo } from 'react';
 import { FlatList, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated from 'react-native-reanimated';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
-import { TodoItem } from '@/components/todo-item';
+import { LoadErrorCard, SaveErrorBanner } from '@/components/storage-notices';
+import { EmptyStateEntering, TodoItem } from '@/components/todo-item';
 import { BottomTabInset, MaxContentWidth, Spacing, TabScreenEdges } from '@/constants/theme';
 import { TodoCategory, useTodos } from '@/hooks/use-todos';
 import { useTheme } from '@/hooks/use-theme';
+import { completionPercent } from '@/utils/percent';
 
 const CATEGORIES: TodoCategory[] = ['Personal', 'Work', 'Errands'];
 
 export default function CompletedAndStatsScreen() {
   const theme = useTheme();
-  const { todos, activeTodos, completedTodos, isLoaded, toggleTodo, deleteTodo, clearCompleted } =
-    useTodos();
+  const {
+    todos,
+    activeTodos,
+    completedTodos,
+    isLoaded,
+    loadFailed,
+    toggleTodo,
+    deleteTodo,
+    clearCompleted,
+  } = useTodos();
 
-  const completionRate =
-    todos.length > 0 ? Math.round((completedTodos.length / todos.length) * 100) : 0;
+  const completionRate = completionPercent(completedTodos.length, todos.length);
 
   const categoryStats = useMemo(() => {
     return CATEGORIES.map((category) => {
       const allInCat = todos.filter((t) => t.category === category);
       const doneInCat = allInCat.filter((t) => t.completed);
-      const pct = allInCat.length > 0 ? Math.round((doneInCat.length / allInCat.length) * 100) : 0;
+      const pct = completionPercent(doneInCat.length, allInCat.length);
       return {
         category,
         total: allInCat.length,
@@ -34,9 +44,23 @@ export default function CompletedAndStatsScreen() {
     });
   }, [todos]);
 
+  // Zeros here would read as "no tasks" when the truth is unknown.
+  if (loadFailed) {
+    return (
+      <ThemedView style={styles.screen}>
+        <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
+          <View style={styles.listContent}>
+            <LoadErrorCard />
+          </View>
+        </SafeAreaView>
+      </ThemedView>
+    );
+  }
+
   return (
     <ThemedView style={styles.screen}>
       <SafeAreaView edges={TabScreenEdges} style={styles.safeArea}>
+        <SaveErrorBanner />
         <FlatList
           data={completedTodos}
           keyExtractor={(item) => item.id}
@@ -148,7 +172,7 @@ export default function CompletedAndStatsScreen() {
                 </ThemedText>
                 {completedTodos.length > 0 && (
                   <Pressable
-                    onPress={clearCompleted}
+                    onPress={() => clearCompleted()}
                     accessibilityRole="button"
                     accessibilityLabel="Clear all completed tasks"
                     style={({ pressed }) => [
@@ -170,28 +194,30 @@ export default function CompletedAndStatsScreen() {
           ItemSeparatorComponent={() => <View style={styles.separator} />}
           ListEmptyComponent={
             isLoaded ? (
-              <ThemedView
-                type="backgroundElement"
-                style={[styles.emptyCard, { borderColor: theme.border }]}>
-                <ThemedText type="smallBold" style={styles.emptyTitle}>
-                  No completed tasks yet
-                </ThemedText>
-                <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
-                  Check off tasks in the Active Tasks tab to see your progress here.
-                </ThemedText>
-                <Pressable
-                  onPress={() => router.push('/')}
-                  accessibilityRole="button"
-                  style={({ pressed }) => [
-                    styles.backToActiveBtn,
-                    { backgroundColor: theme.accent },
-                    pressed && styles.pressed,
-                  ]}>
-                  <ThemedText type="smallBold" style={{ color: '#FFFFFF' }}>
-                    Go to Active Tasks
+              <Animated.View entering={EmptyStateEntering}>
+                <ThemedView
+                  type="backgroundElement"
+                  style={[styles.emptyCard, { borderColor: theme.border }]}>
+                  <ThemedText type="smallBold" style={styles.emptyTitle}>
+                    No completed tasks yet
                   </ThemedText>
-                </Pressable>
-              </ThemedView>
+                  <ThemedText type="small" themeColor="textSecondary" style={styles.emptySubtitle}>
+                    Check off tasks in the Active Tasks tab to see your progress here.
+                  </ThemedText>
+                  <Pressable
+                    onPress={() => router.push('/')}
+                    accessibilityRole="button"
+                    style={({ pressed }) => [
+                      styles.backToActiveBtn,
+                      { backgroundColor: theme.accent },
+                      pressed && styles.pressed,
+                    ]}>
+                    <ThemedText type="smallBold" style={{ color: '#FFFFFF' }}>
+                      Go to Active Tasks
+                    </ThemedText>
+                  </Pressable>
+                </ThemedView>
+              </Animated.View>
             ) : undefined
           }
         />

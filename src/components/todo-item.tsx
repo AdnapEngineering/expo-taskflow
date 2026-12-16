@@ -1,11 +1,25 @@
 import * as Haptics from 'expo-haptics';
 import React, { useRef } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import {
+  Platform,
+  Pressable,
+  StyleSheet,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from 'react-native';
 import Swipeable, {
   SwipeDirection,
   type SwipeableMethods,
 } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Animated, { FadeInDown, FadeOutRight, LinearTransition } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  FadeInDown,
+  FadeOutRight,
+  LinearTransition,
+  useAnimatedStyle,
+  type SharedValue,
+} from 'react-native-reanimated';
 
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
@@ -19,6 +33,43 @@ const PRIORITY_COLORS: Record<TodoPriority, { bg: string; text: string; label: s
   low: { bg: '#E0F2FE', text: '#0284C7', label: 'Low' },
 };
 
+/** Fades in an empty list's message once the last rows have faded out (300ms by default). */
+export const EmptyStateEntering = FadeIn.delay(300).duration(200);
+
+/** Android only: uses the given effect if this version has it, else one every version supports. */
+function performAndroidHaptic(type: Haptics.AndroidHaptics, minApiLevel: number) {
+  return Haptics.performAndroidHapticsAsync(
+    Number(Platform.Version) >= minApiLevel ? type : Haptics.AndroidHaptics.Context_Click
+  );
+}
+
+interface SwipeActionProps {
+  progress: SharedValue<number>;
+  label: string;
+  onPress: () => void;
+  style: StyleProp<ViewStyle>;
+}
+
+/**
+ * Button revealed behind a swiped row. It stays invisible until the row moves:
+ * Android fades a row's layers separately, so otherwise its color shows through
+ * the card whenever a row animates in or out.
+ *
+ * It duplicates the card's checkbox or delete button, so it's hidden from
+ * screen readers and keyboard focus.
+ */
+function SwipeAction({ progress, label, onPress, style }: SwipeActionProps) {
+  const visibility = useAnimatedStyle(() => ({ opacity: progress.value > 0.001 ? 1 : 0 }));
+
+  return (
+    <Animated.View style={[styles.swipeActionWrapper, visibility]}>
+      <Pressable aria-hidden tabIndex={-1} onPress={onPress} style={[styles.swipeAction, style]}>
+        <ThemedText style={styles.swipeActionText}>{label}</ThemedText>
+      </Pressable>
+    </Animated.View>
+  );
+}
+
 interface TodoItemProps {
   todo: Todo;
   onToggle: (id: string) => void;
@@ -30,11 +81,13 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const priorityStyle = PRIORITY_COLORS[todo.priority];
   const swipeableRef = useRef<SwipeableMethods>(null);
   const isSwiping = useRef(false);
+  const swipeActionDone = useRef(false);
 
   // On web, releasing a swipe also fires a click on the card. Ignore presses
   // until that click has been dispatched, or it would undo the swipe's action.
   const handleSwipeStart = () => {
     isSwiping.current = true;
+    swipeActionDone.current = false;
   };
   const handleSwipeRelease = () => {
     setTimeout(() => {
@@ -45,10 +98,9 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const handleToggle = () => {
     const feedback =
       Platform.OS === 'android'
-        ? Haptics.performAndroidHapticsAsync(
-            todo.completed
-              ? Haptics.AndroidHaptics.Toggle_Off
-              : Haptics.AndroidHaptics.Toggle_On
+        ? performAndroidHaptic(
+            todo.completed ? Haptics.AndroidHaptics.Toggle_Off : Haptics.AndroidHaptics.Toggle_On,
+            34
           )
         : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void feedback.catch((error) => console.warn('Failed to provide toggle haptic feedback:', error));
@@ -58,7 +110,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
   const handleDelete = () => {
     const feedback =
       Platform.OS === 'android'
-        ? Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Confirm)
+        ? performAndroidHaptic(Haptics.AndroidHaptics.Confirm, 30)
         : Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     void feedback.catch((error) => console.warn('Failed to provide delete haptic feedback:', error));
     onDelete(todo.id);
@@ -72,54 +124,52 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
     if (!isSwiping.current) handleDelete();
   };
 
-  // The swipe actions sit behind the card and duplicate its checkbox and delete
-  // button, so both are hidden from screen readers and keyboard focus.
+  // Opening the row runs its action, and so does tapping the revealed button.
+  // Allow one per swipe, or a tap while the row closes would undo it.
+  const runSwipeAction = (action: () => void) => {
+    if (swipeActionDone.current) return;
+    swipeActionDone.current = true;
+    action();
+  };
+
   const renderLeftActions = (
-    _progress: unknown,
+    progress: SharedValue<number>,
     _translation: unknown,
     swipeableMethods: SwipeableMethods
   ) => (
-    <Pressable
-      aria-hidden
-      tabIndex={-1}
+    <SwipeAction
+      progress={progress}
+      label={todo.completed ? '↩ Undo' : '✓ Done'}
       onPress={() => {
-        handleToggle();
+        runSwipeAction(handleToggle);
         swipeableMethods.close();
       }}
-      style={[
-        styles.swipeAction,
-        styles.leftAction,
-        { backgroundColor: todo.completed ? '#F59E0B' : '#10B981' },
-      ]}>
-      <ThemedText style={styles.swipeActionText}>
-        {todo.completed ? '↩ Undo' : '✓ Done'}
-      </ThemedText>
-    </Pressable>
+      style={[styles.leftAction, { backgroundColor: todo.completed ? '#F59E0B' : '#10B981' }]}
+    />
   );
 
   const renderRightActions = (
-    _progress: unknown,
+    progress: SharedValue<number>,
     _translation: unknown,
     swipeableMethods: SwipeableMethods
   ) => (
-    <Pressable
-      aria-hidden
-      tabIndex={-1}
+    <SwipeAction
+      progress={progress}
+      label="✕ Delete"
       onPress={() => {
         swipeableMethods.close();
-        handleDelete();
+        runSwipeAction(handleDelete);
       }}
-      style={[styles.swipeAction, styles.rightAction, { backgroundColor: '#EF4444' }]}>
-      <ThemedText style={styles.swipeActionText}>✕ Delete</ThemedText>
-    </Pressable>
+      style={[styles.rightAction, { backgroundColor: '#EF4444' }]}
+    />
   );
 
   const handleSwipeableOpen = (direction: SwipeDirection) => {
     if (direction === SwipeDirection.RIGHT) {
-      handleToggle();
+      runSwipeAction(handleToggle);
       swipeableRef.current?.close();
     } else if (direction === SwipeDirection.LEFT) {
-      handleDelete();
+      runSwipeAction(handleDelete);
     }
   };
 
@@ -154,7 +204,7 @@ export function TodoItem({ todo, onToggle, onDelete }: TodoItemProps) {
             hitSlop={12}
             accessibilityRole="checkbox"
             aria-checked={todo.completed}
-            accessibilityLabel={`Mark "${todo.title}" as ${todo.completed ? 'incomplete' : 'complete'}`}
+            accessibilityLabel={`Mark "${todo.title}" as ${todo.completed ? 'incomplete' : 'complete'}, ${todo.category}, ${todo.priority} priority`}
             style={({ pressed }) => [styles.mainTouchArea, pressed && styles.pressed]}>
             <View
               style={[
@@ -216,6 +266,9 @@ const styles = StyleSheet.create({
   swipeContainer: {
     borderRadius: Spacing.three,
     overflow: 'hidden',
+  },
+  swipeActionWrapper: {
+    flexDirection: 'row',
   },
   swipeAction: {
     justifyContent: 'center',

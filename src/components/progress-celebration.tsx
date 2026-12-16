@@ -12,6 +12,7 @@ import Animated, {
 import { ThemedText } from '@/components/themed-text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { completionPercent } from '@/utils/percent';
 
 const CELEBRATION_MS = 2500;
 
@@ -71,7 +72,7 @@ export function ProgressCelebration({ done, total, isLoaded }: ProgressCelebrati
       <View style={styles.labelRow}>
         <ThemedText type="smallBold">{`${done} of ${total} done`}</ThemedText>
         <ThemedText type="small" themeColor="textSecondary">
-          {`${Math.round(percent)}%`}
+          {`${completionPercent(done, total)}%`}
         </ThemedText>
       </View>
       <View style={[styles.track, { backgroundColor: theme.accentSoft }]}>
