@@ -8,25 +8,24 @@
 
 - **Task Creation & Organization**
   - Create tasks with a title, category (`Personal`, `Work`, `Errands`), and priority level (`Low`, `Medium`, `High`).
-  - Pre-seeded starter tasks on first launch to showcase categories, priorities, and completion states.
+  - One starter task on first launch.
 - **Interactive Task Management**
-  - **Swipe Gestures**: Swipe right on any task to toggle completion (`✓ Done` / `↩ Undo`) or swipe left to delete (`✕ Delete`), powered by `react-native-gesture-handler` (`ReanimatedSwipeable`).
+  - **Swipe Gestures**: Swipe right on any task to toggle completion (`Done` / `Undo`) or swipe left to delete (`Delete`), powered by `react-native-gesture-handler` (`ReanimatedSwipeable`).
   - **Haptic Feedback**: Light haptic feedback on task completion toggles and deletions via `expo-haptics`.
   - **Smooth Animations**: Layout transitions and entering/exiting animations powered by `react-native-reanimated`.
 - **Filtering & Bulk Actions**
-  - Filter tasks by status (`All`, `Active`, `Completed`) and by category (`All`, `Personal`, `Work`, `Errands`).
-  - Live counter of remaining active tasks and one-tap **Clear completed** action.
-- **Completed & Productivity Stats (`/explore`)**
-  - Overall completion rate percentage with an animated/visual progress bar.
-  - Summary counters for **Done**, **Active**, and **Total** tasks.
-  - **Category Breakdown** displaying per-category completion counts, percentages, and progress bars.
-  - Dedicated list of completed tasks sorted by completion time.
+  - Filter tasks by status (`To do`, `Done`, `All`) and by category (`Any`, `Personal`, `Work`, `Errands`).
+  - Count of tasks left to do, and a **Clear done** action that follows the category filter.
+- **Progress (`/explore`)**
+  - Completion percentage, overall and per category.
+  - Progress bars with one segment for each task, and a wave when the last one is finished.
+  - List of done tasks sorted by completion time.
 - **Cross-Platform Persistence**
   - **iOS & Android**: Local SQLite database (`taskflow.db` in WAL mode) via `expo-sqlite`.
   - **Web**: Automatic fallback to `localStorage` (`taskflow-todos-v1`).
 - **Platform-Adaptive Navigation & Theming**
-  - Uses native bottom tabs (`expo-router/native-tabs`) on iOS and Android, and a custom floating header tab bar (`expo-router/ui`) with live task counters on Web.
-  - Automatic light and dark mode support with custom brand accent palette (`#F46430` / `#FF7847`).
+  - Uses native bottom tabs (`expo-router/native-tabs`) on iOS and Android, and a custom header tab bar (`expo-router/ui`) on Web.
+  - Automatic light and dark mode. The brand orange (`#F46430` / `#FF7847`) marks done tasks and the add button only.
 
 ---
 
@@ -47,12 +46,18 @@
 src/
 ├── app/
 │   ├── _layout.tsx          # Root layout: GestureHandler, ThemeProvider, TodoProvider, Splash & Tabs
-│   ├── index.tsx            # Active Tasks screen (task composer, status/category filters, task list)
-│   └── explore.tsx          # Completed & Stats screen (completion rate, category breakdown, completed list)
+│   ├── index.tsx            # Tasks screen (composer, status/category filters, task list)
+│   └── explore.tsx          # Progress screen (overall and per-category progress, done list)
 ├── components/
 │   ├── app-tabs.tsx         # Native bottom tab navigation (iOS / Android)
-│   ├── app-tabs.web.tsx     # Web custom top tab bar with live task counts
-│   ├── todo-item.tsx        # Swipeable & animated task card with category/priority pills
+│   ├── app-tabs.web.tsx     # Web custom top tab bar
+│   ├── screen-header.tsx    # Headline, detail and progress at the top of each screen
+│   ├── task-segments.tsx    # Progress bar with one segment per task
+│   ├── task-composer.tsx    # Field and options for adding a task
+│   ├── todo-item.tsx        # Swipeable task row
+│   ├── choice-group.tsx     # Single-choice control used for every filter and option
+│   ├── button.tsx           # Shared button
+│   ├── empty-state.tsx      # Empty and error messages for lists
 │   ├── animated-icon.tsx    # Animated splash screen overlay
 │   ├── themed-text.tsx      # Typography component with theme support
 │   └── themed-view.tsx      # Container view with theme token support
