@@ -1,119 +1,63 @@
 # TaskFlow
 
-**TaskFlow** is a cross-platform task management and productivity application built with [Expo](https://expo.dev) (SDK 58), [React Native](https://reactnative.dev), and [Expo Router](https://docs.expo.dev/router/introduction/). It runs natively on iOS, Android, and the web with persistent local storage, swipe gestures, fluid animations, and adaptive light/dark theming.
+A small task app for iOS, Android and the web, built from one codebase with Expo and React Native. Add a task, swipe it away when it's done, and watch the progress bar fill in.
 
----
+![Three phone screens: a list of four tasks to do with filters above it, the Progress screen at 43% done with a bar for each category, and the task list in dark mode](docs/screens.webp)
 
-## Features
+_The web version at phone size. On iOS and Android the tabs are the system's own, at the bottom of the screen._
 
-- **Task Creation & Organization**
-  - Create tasks with a title, category (`Personal`, `Work`, `Errands`), and priority level (`Low`, `Medium`, `High`).
-  - One starter task on first launch.
-- **Interactive Task Management**
-  - **Swipe Gestures**: Swipe right on any task to toggle completion (`Done` / `Undo`) or swipe left to delete (`Delete`), powered by `react-native-gesture-handler` (`ReanimatedSwipeable`).
-  - **Haptic Feedback**: Light haptic feedback on task completion toggles and deletions via `expo-haptics`.
-  - **Smooth Animations**: Layout transitions and entering/exiting animations powered by `react-native-reanimated`.
-- **Filtering & Bulk Actions**
-  - Filter tasks by status (`To do`, `Done`, `All`) and by category (`Any`, `Personal`, `Work`, `Errands`).
-  - Count of tasks left to do, and a **Clear done** action that follows the category filter.
-- **Progress (`/explore`)**
-  - Completion percentage, overall and per category.
-  - Progress bars with one segment for each task, and a wave when the last one is finished.
-  - List of done tasks sorted by completion time.
-- **Cross-Platform Persistence**
-  - **iOS & Android**: Local SQLite database (`taskflow.db` in WAL mode) via `expo-sqlite`.
-  - **Web**: Automatic fallback to `localStorage` (`taskflow-todos-v1`).
-- **Platform-Adaptive Navigation & Theming**
-  - Uses native bottom tabs (`expo-router/native-tabs`) on iOS and Android, and a custom header tab bar (`expo-router/ui`) on Web.
-  - Automatic light and dark mode. The brand orange (`#F46430` / `#FF7847`) marks done tasks and the add button only.
+## What it does
 
----
+- **Add tasks quickly.** Each one has a title, a category (Personal, Work or Errands) and a priority. The options appear while you type, and the field stays open so you can add several in a row.
+- **Swipe to finish or delete.** Swipe right to mark a task done or undo it, and left to delete it. A button does each of these too, so nothing depends on a gesture.
+- **Filter** by status and category. **Clear done** follows the category filter, so it never deletes tasks you can't see.
+- **See your progress.** The bar has one segment for each task, up to 20, overall and for each category. Finishing the last task sends a wave through it.
+- **Keep everything on your device.** There are no accounts, and tasks are never sent to a server.
+- **Light and dark** themes follow the device.
 
-## Tech Stack
+## How it works
 
-- **Framework**: [Expo](https://expo.dev) (~58.1.3) & [React Native](https://reactnative.dev) (0.88.2) with React 19.3
-- **Routing**: [Expo Router](https://docs.expo.dev/router/introduction/) (`expo-router`) with typed routes enabled
-- **Storage**: `expo-sqlite` (Native) & `localStorage` (Web)
-- **Animations & Gestures**: `react-native-reanimated`, `react-native-gesture-handler`, `react-native-worklets`
-- **UI & Feedback**: `@expo/ui`, `expo-haptics`, `expo-image`, `expo-splash-screen`
-- **Language & Tooling**: TypeScript (~6.0.3), React Compiler enabled, ESLint (`eslint-config-expo`)
+Every screen reads one list of tasks from [`src/hooks/use-todos.tsx`](src/hooks/use-todos.tsx), which also saves each change: to SQLite on iOS and Android, and to the browser's `localStorage` on the web. Changes show right away and are saved in the background, so most of that file is about what happens when saving goes wrong:
 
----
+- **Saves happen one at a time.** SQLite calls can finish out of order, so they wait in a queue.
+- **A failed save is never hidden.** On a phone the list goes back to what's saved, and a message says so. On the web the message warns that recent changes will be lost when the tab closes.
+- **A failed load doesn't look like an empty list.** The app says it couldn't read your tasks and offers to try again.
+- **Browser tabs stay in step**, so an old tab doesn't overwrite newer tasks.
 
-## Project Structure
+The controls are labelled for screen readers, and the progress bars are read out as "3 of 7 done".
 
-```text
-src/
-├── app/
-│   ├── _layout.tsx          # Root layout: GestureHandler, ThemeProvider, TodoProvider, Splash & Tabs
-│   ├── index.tsx            # Tasks screen (composer, status/category filters, task list)
-│   └── explore.tsx          # Progress screen (overall and per-category progress, done list)
-├── components/
-│   ├── app-tabs.tsx         # Native bottom tab navigation (iOS / Android)
-│   ├── app-tabs.web.tsx     # Web custom top tab bar
-│   ├── screen-header.tsx    # Headline, detail and progress at the top of each screen
-│   ├── task-segments.tsx    # Progress bar with one segment per task
-│   ├── task-composer.tsx    # Field and options for adding a task
-│   ├── todo-item.tsx        # Swipeable task row
-│   ├── choice-group.tsx     # Single-choice control used for every filter and option
-│   ├── button.tsx           # Shared button
-│   ├── empty-state.tsx      # Empty and error messages for lists
-│   ├── animated-icon.tsx    # Animated splash screen overlay
-│   ├── themed-text.tsx      # Typography component with theme support
-│   └── themed-view.tsx      # Container view with theme token support
-├── constants/
-│   └── theme.ts             # Light/dark color palette, typography fonts, spacing, and layout constants
-└── hooks/
-    ├── use-todos.tsx        # TodoContext provider, SQLite / localStorage persistence, and CRUD hooks
-    ├── use-theme.ts         # Hook for accessing current theme colors
-    └── use-color-scheme.ts  # Color scheme detection
+**Built with** Expo SDK 58, React Native 0.88, React 19, Expo Router, TypeScript, Reanimated, Gesture Handler and expo-sqlite. The React Compiler is on.
+
+## Run it
+
+You need Node 22 (22.13 or later), 24 or 26.
+
+```bash
+npm install
+npx expo start
 ```
 
----
+Then press `w` for the web, `a` for an Android emulator or `i` for the iOS Simulator, or scan the QR code with [Expo Go](https://expo.dev/go) on your phone.
 
-## Getting Started
+| Command            | What it does                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------- |
+| `npm run web`      | Starts it and opens the web version (`npm run android` and `npm run ios` do the same for those) |
+| `npm run lint`     | Lint                                                                                            |
+| `npx tsc --noEmit` | Type check. Run `npx expo start` once first, because that creates a types file it needs         |
+| `npx expo-doctor`  | Checks for mismatched packages and settings                                                     |
 
-### Prerequisites
+There are no automated tests yet.
 
-- [Node.js](https://nodejs.org/) (LTS recommended)
-- For mobile development: [Expo Go](https://expo.dev/go), an [iOS Simulator](https://docs.expo.dev/workflow/ios-simulator/), or an [Android Emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
+## Where things are
 
-### Installation
-
-1. Install dependencies:
-
-   ```bash
-   npm install
-   ```
-
-2. Start the Expo development server:
-
-   ```bash
-   npx expo start
-   ```
-
-3. Run on your target platform:
-   - Press `i` to open in the **iOS Simulator** (`npm run ios`)
-   - Press `a` to open in the **Android Emulator** (`npm run android`)
-   - Press `w` to open in the **Web Browser** (`npm run web`)
-
----
-
-## Available Scripts
-
-| Command | Description |
-| :--- | :--- |
-| `npx expo start` / `npm start` | Start the Expo development server |
-| `npm run ios` | Start the dev server and open on iOS simulator |
-| `npm run android` | Start the dev server and open on Android emulator |
-| `npm run web` | Start the dev server for Web |
-| `npx expo lint` / `npm run lint` | Run ESLint via Expo CLI |
-| `npx tsc --noEmit` | Run TypeScript typechecking |
-| `npx expo-doctor` | Diagnose Expo dependency and configuration issues |
-| `npx expo install <package>` | Install an Expo SDK-compatible package version |
-
----
+| Path              | What lives there                                                                                            |
+| ----------------- | ----------------------------------------------------------------------------------------------------------- |
+| `src/app/`        | The two screens, Tasks (`index.tsx`) and Progress (`explore.tsx`), and the layout around them               |
+| `src/components/` | The task row, the add-a-task field, progress bars and shared controls. A `.web.tsx` file is the web version |
+| `src/hooks/`      | The task list and saving, the theme, and noticing when the last task is finished                            |
+| `src/constants/`  | Colors, fonts and spacing, and the categories and priorities                                                |
+| `AGENTS.md`       | Notes for AI coding agents working on the app                                                               |
 
 ## License
 
-This project is licensed under the [MIT License](./LICENSE).
+[MIT](LICENSE)
